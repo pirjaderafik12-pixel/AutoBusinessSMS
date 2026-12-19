@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Auto Business SMS"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="16dp"/>
+
+    <Switch
+        android:id="@+id/switchEnable"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="ऑटो SMS सेवा चालू ठेवा"
+        android:textSize="16sp"
+        android:layout_marginBottom="12dp"/>
+
+    <Switch
+        android:id="@+id/switchAnsweredCalls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="बोलून झाल्यावरही SMS पाठवा"
+        android:textSize="16sp"
+        android:checked="true"
+        android:layout_marginBottom="16dp"/>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="पाठवायचा बिझनेस मेसेज:"
+        android:textSize="15sp"
+        android:layout_marginBottom="6dp"/>
+
+    <EditText
+        android:id="@+id/editMessage"
+        android:layout_width="match_parent"
+        android:layout_height="120dp"
+        android:gravity="top|start"
+        android:hint="उदा. नमस्कार! संपर्क साधल्याबद्दल धन्यवाद..."
+        android:inputType="textMultiLine"
+        android:padding="10dp"
+        android:background="@android:drawable/edit_text"
+        android:layout_marginBottom="16dp"/>
+
+    <Button
+        android:id="@+id/btnSave"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="मेसेज सेव्ह करा"
+        android:layout_marginBottom="10dp"/>
+
+    <Button
+        android:id="@+id/btnPermissions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="परवानग्या द्या (Permissions)"/>
+
+</LinearLayout>
