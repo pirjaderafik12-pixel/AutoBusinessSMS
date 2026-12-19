@@ -7,16 +7,12 @@ import android.os.Build
 import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import android.util.Log
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class CallReceiver : BroadcastReceiver() {
-
-    companion object {
-        private var lastState = TelephonyManager.CALL_STATE_IDLE
-        private var isIncoming = false
-        private var savedNumber: String? = null
-        private var lastSentTime = 0L
-        private var lastSentNumber = ""
-    }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
@@ -28,8 +24,12 @@ class CallReceiver : BroadcastReceiver() {
         val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
 
         if (!number.isNullOrEmpty()) {
-            savedNumber = number
+            prefs.edit().putString("saved_number", number).apply()
         }
+
+        val lastState = prefs.getInt("last_state", TelephonyManager.CALL_STATE_IDLE)
+        val isIncoming = prefs.getBoolean("is_incoming", false)
+        val sendOnAnswered = prefs.getBoolean("send_on_answered", true)
 
         val state = when (stateStr) {
             TelephonyManager.EXTRA_STATE_RINGING -> TelephonyManager.CALL_STATE_RINGING
@@ -39,40 +39,60 @@ class CallReceiver : BroadcastReceiver() {
 
         if (lastState == state) return
 
-        val sendOnAnswered = prefs.getBoolean("send_on_answered", true)
-
         when (state) {
             TelephonyManager.CALL_STATE_RINGING -> {
-                isIncoming = true
+                prefs.edit().putBoolean("is_incoming", true).apply()
             }
             TelephonyManager.CALL_STATE_OFFHOOK -> {
                 if (lastState != TelephonyManager.CALL_STATE_RINGING) {
-                    isIncoming = false
+                    prefs.edit().putBoolean("is_incoming", false).apply()
                 }
             }
             TelephonyManager.CALL_STATE_IDLE -> {
-                val targetNumber = savedNumber
-                if (!targetNumber.isNullOrEmpty()) {
-                    if (lastState == TelephonyManager.CALL_STATE_RINGING) {
-                        sendAutoSms(context, targetNumber, prefs.getString("sms_text", "") ?: "")
-                    } else if (isIncoming && lastState == TelephonyManager.CALL_STATE_OFFHOOK && sendOnAnswered) {
-                        sendAutoSms(context, targetNumber, prefs.getString("sms_text", "") ?: "")
+                val targetNumber = prefs.getString("saved_number", null)
+                val message = prefs.getString("sms_text", "") ?: ""
+
+                if (!targetNumber.isNullOrEmpty() && message.isNotBlank()) {
+                    val shouldSend = (lastState == TelephonyManager.CALL_STATE_RINGING) ||
+                            (isIncoming && lastState == TelephonyManager.CALL_STATE_OFFHOOK && sendOnAnswered)
+
+                    if (shouldSend && canSendToday(context, targetNumber)) {
+                        sendAutoSms(context, targetNumber, message)
                     }
                 }
-                isIncoming = false
-                savedNumber = null
+
+                prefs.edit()
+                    .putBoolean("is_incoming", false)
+                    .remove("saved_number")
+                    .apply()
             }
         }
 
-        lastState = state
+        prefs.edit().putInt("last_state", state).apply()
+    }
+
+    private fun canSendToday(context: Context, phoneNumber: String): Boolean {
+        val logPrefs = context.getSharedPreferences("SentSmsDailyLog", Context.MODE_PRIVATE)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val lastDate = logPrefs.getString("log_date", "")
+
+        // जर तारीख बदलली असेल, तर कालची यादी साफ करा
+        if (lastDate != today) {
+            logPrefs.edit().clear().putString("log_date", today).apply()
+        }
+
+        // नंबरच्या शेवटचे १० अंक तपासा (म्हणजे +91 असो वा नसो, एकच नंबर धरला जाईल)
+        val normalized = phoneNumber.replace(Regex("[^0-9]"), "").takeLast(10)
+        return !logPrefs.getBoolean(normalized, false)
+    }
+
+    private fun markSentToday(context: Context, phoneNumber: String) {
+        val logPrefs = context.getSharedPreferences("SentSmsDailyLog", Context.MODE_PRIVATE)
+        val normalized = phoneNumber.replace(Regex("[^0-9]"), "").takeLast(10)
+        logPrefs.edit().putBoolean(normalized, true).apply()
     }
 
     private fun sendAutoSms(context: Context, phoneNumber: String, message: String) {
-        if (message.isBlank()) return
-
-        val now = System.currentTimeMillis()
-        if (phoneNumber == lastSentNumber && (now - lastSentTime) < 60_000) return
-
         try {
             val smsManager: SmsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 context.getSystemService(SmsManager::class.java)
@@ -88,10 +108,11 @@ class CallReceiver : BroadcastReceiver() {
                 smsManager.sendTextMessage(phoneNumber, null, message, null, null)
             }
 
-            lastSentNumber = phoneNumber
-            lastSentTime = now
+            // मेसेज यशस्वीरित्या पाठवल्यानंतरच आजच्या यादीत नंबर सेव्ह करा
+            markSentToday(context, phoneNumber)
         } catch (e: Exception) {
             Log.e("CallReceiver", "SMS Error: ${e.message}")
+            Toast.makeText(context, "SMS एरर: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 }
